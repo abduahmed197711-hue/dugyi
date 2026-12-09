@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>قارئ الشموع — Candle Reader</title>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0d1218;--pn:#151c25;--ln:#263241;--tx:#e6edf5;--mu:#8b9bb0;--up:#2fd47f;--dn:#ff5a5f;--ac:#f2b84b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.6 Tajawal,system-ui,sans-serif;padding:12px;max-width:1100px;margin-inline:auto}
+h1{font-size:20px;margin:4px 0 12px}h2{font-size:15px;margin:0 0 8px;color:var(--ac)}
+.pn{background:var(--pn);border:1px solid var(--ln);border-radius:10px;padding:12px;margin-bottom:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,select,input{font:inherit;color:var(--tx);background:#1d2733;border:1px solid var(--ln);border-radius:8px;padding:8px 12px}
+button{cursor:pointer}button:hover{border-color:var(--ac)}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--ac)}
+button.pr{background:var(--ac);color:#1a1405;border:0;font-weight:700}
+.grid{display:grid;grid-template-columns:1.5fr 1fr;gap:12px}@media(max-width:820px){.grid{grid-template-columns:1fr}}
+.stage{position:relative;background:#000;border-radius:8px;overflow:hidden;min-height:160px}
+.stage canvas{display:block;width:100%;height:auto}#ov{position:absolute;inset:0;touch-action:none;cursor:crosshair}
+.hint{color:var(--mu);font-size:13px}
+#sig{border-radius:10px;padding:14px;text-align:center;font-weight:800;font-size:30px;border:2px solid var(--ln)}
+#sig.buy{border-color:var(--up);color:var(--up);background:#2fd47f14}#sig.sell{border-color:var(--dn);color:var(--dn);background:#ff5a5f14}#sig small{display:block;font-size:14px;font-weight:400;color:var(--tx)}
+.bar{height:8px;background:#222d3a;border-radius:4px;overflow:hidden;margin:8px 0}.bar i{display:block;height:100%;background:var(--ac)}
+.pt{padding:6px 0;border-top:1px solid var(--ln)}.pt b.u{color:var(--up)}.pt b.d{color:var(--dn)}
+#mini{width:100%;height:170px;background:#0a0f14;border-radius:8px}
+label{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--mu)}input[type=range]{padding:0}
+#hist div{padding:4px 0;border-top:1px solid var(--ln);font-size:13px}
+#toast{position:fixed;bottom:14px;inset-inline:14px;background:#1d2733;border:1px solid var(--ac);padding:10px;border-radius:8px;display:none;z-index:9}
+</style>
+</head>
+<body>
+<h1>قارئ الشموع اليابانية — يقرأ الشموع من الصورة ويتوقع الشمعة القادمة</h1>
+
+<div class="pn">
+ <div class="row">
+  <button class="pr" id="bUp">📁 رفع صورة</button>
+  <button id="bCam">📷 التقاط بالكاميرا</button>
+  <button id="bScr">🖥️ التقاط الشاشة</button>
+  <input type="file" id="file" accept="image/*" hidden>
+ </div>
+ <p class="hint">الكاميرا أو الشاشة تلتقط صورة واحدة ثم تُغلق فوراً دون بث متحرك. بعدها حدّد الشموع بالسحب على الصورة ليظهر التحليل. يمكنك أيضاً رفع صورة أو لصقها (Ctrl+V). التقاط الشاشة يعمل على الكمبيوتر فقط.</p>
+</div>
+
+<div class="grid">
+ <div>
+  <div class="pn">
+   <div class="stage" id="stage"><canvas id="cv" width="640" height="320"></canvas><canvas id="ov" width="640" height="320"></canvas></div>
+   <p class="hint">① اسحب بالإصبع/الفأرة لتحديد منطقة الشموع فقط (استبعد أزرار BUY/SELL والنصوص) — نقرتان لإلغاء التحديد. ② إن كانت الألوان مختلفة اضغط «اختر لون» ثم اضغط على شمعة صاعدة وشمعة هابطة.</p>
+  </div>
+  <div class="pn">
+   <h2>الإعدادات</h2>
+   <div class="row">
+    <label>الألوان
+     <select id="preset"><option value="gr">أخضر صاعد / أحمر هابط</option><option value="br">أزرق صاعد / أحمر هابط</option><option value="custom">مخصص</option></select></label>
+    <button id="pU">اختر لون الصاعدة</button><button id="pD">اختر لون الهابطة</button>
+    <label>حساسية اللون <input type="range" id="sat" min="0.2" max="0.8" step="0.05" value="0.4"></label>
+    <label>آخر N شموع (0 = الكل) <input type="number" id="lim" value="0" min="0" max="500" style="width:80px"></label>
+    <label>أقل ثقة <input type="number" id="minc" value="60" min="50" max="95" style="width:70px"></label>
+    <label><input type="checkbox" id="ign"> تجاهل الشمعة الأخيرة (لم تُغلق)</label>
+    <label><input type="checkbox" id="snd" checked> صوت</label>
+   </div>
+  </div>
+ </div>
+ <div>
+  <div class="pn">
+   <div id="sig">—<small>ارفع صورة لبدء التحليل</small></div>
+   <div class="bar"><i id="cbar" style="width:0"></i></div>
+   <div id="pats" class="hint">لا توجد نتائج بعد</div>
+  </div>
+  <div class="pn"><h2>الشموع المقروءة <span id="cnt" class="hint"></span></h2><canvas id="mini"></canvas></div>
+  <div class="pn"><h2>السجل</h2><div id="hist" class="hint">—</div></div>
+ </div>
+</div>
+<p class="hint">تنبيه: هذه أداة تحليل فني تعتمد على نماذج الشموع، والنسبة تقدير للنموذج وليست ضماناً. التداول القصير جداً شديد الخطورة؛ جرّب على حساب تجريبي.</p>
+<video id="vid" playsinline muted hidden></video><div id="toast"></div>
+
+<script>
+const $=s=>document.querySelector(s),cv=$('#cv'),cx=cv.getContext('2d',{willReadFrequently:true}),ov=$('#ov'),ox=ov.getContext('2d'),mn=$('#mini'),mx=mn.getContext('2d'),vid=$('#vid');
+let stream=null,frozen=false,hasImg=false,roi=null,pick=null,drag=null,C=[],PAT=[],SIG=null,lastKey='',timer=null,range={u:[75,165],d:[340,22]},SAT=.4,lastClick=0;
+const PRE={gr:{u:[75,165],d:[340,22]},br:{u:[195,265],d:[340,22]}};
+const toast=t=>{const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',4500)};
+
+/* ---------- color masks ---------- */
+const inR=(h,[a,b])=>((h-a+360)%360)<=((b-a+360)%360);
+function hue(r,g,b){const M=Math.max(r,g,b),m=Math.min(r,g,b),d=M-m;if(!d)return 0;let h=M==r?((g-b)/d)%6:M==g?(b-r)/d+2:(r-g)/d+4;h*=60;return h<0?h+360:h}
+function cls(r,g,b){const M=Math.max(r,g,b),m=Math.min(r,g,b);if(M<77||(M-m)/M<SAT)return 0;const h=hue(r,g,b);return inR(h,range.u)?1:inR(h,range.d)?2:0}
+
+/* ---------- image sources ---------- */
+function setSize(w,h){const k=Math.min(1,1280/w);cv.width=ov.width=Math.round(w*k);cv.height=ov.height=Math.round(h*k)}
+function loadFile(f){if(!f||!f.type.startsWith('image/'))return;stopStream();const im=new Image();im.onload=()=>{setSize(im.width,im.height);cx.drawImage(im,0,0,cv.width,cv.height);hasImg=true;roi=null;$('#ign').checked=false;analyze()};im.onerror=()=>toast('تعذر فتح الصورة');im.src=URL.createObjectURL(f)}
+function grab(){if(!vid.videoWidth)return false;if(cv.width!=Math.min(vid.videoWidth,1280)){setSize(vid.videoWidth,vid.videoHeight);roi=null}cx.drawImage(vid,0,0,cv.width,cv.height);hasImg=true;return true}
+async function startStream(kind){
+ stopStream();
+ try{
+  if(kind=='scr'){if(!navigator.mediaDevices||!navigator.mediaDevices.getDisplayMedia)return toast('التقاط الشاشة غير مدعوم هنا (استخدم متصفح الكمبيوتر)');stream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:false})}
+  else{if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return toast('الكاميرا غير متاحة (تحتاج https أو localhost)');stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false})}
+ }catch(e){return toast('تم رفض الإذن أو لا يوجد جهاز: '+(e.name||e))}
+ vid.srcObject=stream;await vid.play().catch(()=>{});
+ await new Promise(r=>setTimeout(r,700));
+ let ok=false;for(let i=0;i<10&&!ok;i++){ok=grab();if(!ok)await new Promise(r=>setTimeout(r,200))}
+ stopStream();vid.srcObject=null;
+ if(!ok)return toast('لم يصل إطار من الكاميرا، حاول مرة أخرى');
+ C=[];PAT=[];SIG=null;roi=null;$('#ign').checked=true;drawOv();drawMini();
+ $('#sig').className='';$('#sig').innerHTML='تم التقاط الصورة<small>حدّد الشموع بالسحب على الصورة ليظهر التحليل</small>';
+ $('#cbar').style.width=0;$('#pats').textContent='';$('#cnt').textContent='';
+ toast('تم التقاط الصورة وأُغلقت الكاميرا. حدّد الشموع بالسحب.');
+}
+function stopStream(){clearInterval(timer);timer=null;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}frozen=false}
+$('#bUp').onclick=()=>$('#file').click();$('#file').onchange=e=>loadFile(e.target.files[0]);
+$('#bCam').onclick=()=>startStream('cam');$('#bScr').onclick=()=>startStream('scr');
+addEventListener('paste',e=>{const it=[...(e.clipboardData||{}).items||[]].find(i=>i.type.startsWith('image/'));if(it)loadFile(it.getAsFile())});
+addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();loadFile(e.dataTransfer.files[0])});
+
+/* ---------- settings / ROI / color pick ---------- */
+['sat','lim','minc','ign'].forEach(i=>$('#'+i).onchange=()=>hasImg&&analyze());
+$('#preset').onchange=e=>{if(PRE[e.target.value])range={u:[...PRE[e.target.value].u],d:[...PRE[e.target.value].d]};hasImg&&analyze()};
+$('#pU').onclick=()=>{pick='u';toast('اضغط على شمعة صاعدة في الصورة')};$('#pD').onclick=()=>{pick='d';toast('اضغط على شمعة هابطة في الصورة')};
+const pos=e=>{const r=ov.getBoundingClientRect();return{x:Math.max(0,Math.min(cv.width-1,(e.clientX-r.left)*cv.width/r.width)),y:Math.max(0,Math.min(cv.height-1,(e.clientY-r.top)*cv.height/r.height))}};
+ov.onpointerdown=e=>{ov.setPointerCapture(e.pointerId);const p=pos(e);
+ if(pick){const d=cx.getImageData(Math.round(p.x),Math.round(p.y),1,1).data,h=hue(d[0],d[1],d[2]);range[pick]=[(h-22+360)%360,(h+22)%360];pick=null;$('#preset').value='custom';toast('تم حفظ اللون (درجة '+Math.round(h)+')');analyze();return}
+ const n=Date.now();if(n-lastClick<350){roi=null;analyze();lastClick=0;return}lastClick=n;drag={x:p.x,y:p.y,x2:p.x,y2:p.y}};
+ov.onpointermove=e=>{if(!drag)return;const p=pos(e);drag.x2=p.x;drag.y2=p.y;drawOv()};
+ov.onpointerup=()=>{if(!drag)return;const x=Math.min(drag.x,drag.x2),y=Math.min(drag.y,drag.y2),w=Math.abs(drag.x2-drag.x),h=Math.abs(drag.y2-drag.y);drag=null;if(w>30&&h>30){roi={x:Math.round(x),y:Math.round(y),w:Math.round(w),h:Math.round(h)};analyze()}else drawOv()};
+
+/* ---------- candle extraction ---------- */
+function measure(r,mask,w,h,R){
+ const rc=new Int32Array(h);let top=h,bot=-1;
+ for(let y=0;y<h;y++){let c=0;for(let x=r.x0;x<=r.x1;x++)if(mask[y*w+x]==r.k)c++;rc[y]=c;if(c){if(y<top)top=y;bot=y}}
+ if(bot<0||bot-top<2)return null;
+ const rw=r.x1-r.x0+1;let bt=h,bb=-1;
+ for(let y=top;y<=bot;y++)if(rc[y]>=rw*.6){if(y<bt)bt=y;bb=y}
+ if(bb<0){const m=Math.max(...rc);for(let y=top;y<=bot;y++)if(rc[y]>=m*.5){if(y<bt)bt=y;bb=y}}
+ bb++;const P=y=>h-y;
+ return{k:r.k,x0:r.x0+R.x,x1:r.x1+R.x,ay0:top+R.y,ay1:bot+1+R.y,o:r.k==1?P(bb):P(bt),c:r.k==1?P(bt):P(bb),h:P(top),l:P(bot+1)};
+}
+function extract(){
+ const W=cv.width,H=cv.height,R=roi||{x:0,y:0,w:W,h:H},w=R.w,h=R.h,d=cx.getImageData(R.x,R.y,w,h).data,mask=new Uint8Array(w*h);
+ SAT=+$('#sat').value;
+ for(let i=0,p=0;i<mask.length;i++,p+=4)mask[i]=cls(d[p],d[p+1],d[p+2]);
+ let runs=[];
+ for(const k of[1,2]){
+  const col=new Int32Array(w);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(mask[y*w+x]==k)col[x]++;
+  for(let x=0;x<w;){if(col[x]<2){x++;continue}const s=x;while(x<w&&col[x]>=2)x++;if(x-s>=2)runs.push({k,x0:s,x1:x-1})}
+ }
+ if(!runs.length)return[];
+ const ws=runs.map(r=>r.x1-r.x0+1).sort((a,b)=>a-b),med=ws[Math.floor(ws.length*.6)];
+ let fin=[];
+ for(const r of runs){const rw=r.x1-r.x0+1;
+  if(rw<med*.45||rw>med*4.5)continue;
+  if(rw>med*1.7){const n=Math.round(rw/med);for(let j=0;j<n;j++)fin.push({k:r.k,x0:r.x0+Math.round(j*rw/n),x1:r.x0+Math.round((j+1)*rw/n)-1})}
+  else fin.push(r)}
+ let cs=fin.map(r=>measure(r,mask,w,h,R)).filter(Boolean).sort((a,b)=>a.x0-b.x0);
+ const out=[];
+ for(const c of cs){const p=out[out.length-1];
+  if(p&&c.x0<=p.x1-Math.min(c.x1-c.x0,p.x1-p.x0)*.5){if(c.ay1-c.ay0>p.ay1-p.ay0)out[out.length-1]=c}else out.push(c)}
+ return out;
+}
+
+/* ---------- pattern engine ---------- */
+const B=c=>Math.abs(c.c-c.o),T=c=>Math.max(c.o,c.c),L=c=>Math.min(c.o,c.c),Rg=c=>c.h-c.l||1;
+const D=c=>B(c)<Rg(c)*.08?0:c.c>c.o?1:-1,mid=c=>(c.o+c.c)/2;
+function avg(C,i){let b=0,r=0,n=0;for(let j=Math.max(0,i-9);j<=i;j++){b+=B(C[j]);r+=Rg(C[j]);n++}return{b:Math.max(b/n,1),r:Math.max(r/n,1)}}
+function trend(C,s,a){const m=Math.min(5,s-1);if(m<2)return{known:false,dir:0,v:0};const v=(C[s-1].c-C[s-1-m].c)/a.r;return{known:true,dir:v>=.8?1:v<=-.8?-1:0,v}}
+function detect(C,i){
+ const out=[];if(i<1)return out;
+ const a=avg(C,i),c=C[i],p=C[i-1],q=C[i-2],f=C[i-4];
+ const add=(name,dir,len,base,need)=>{
+  const t=trend(C,i-len+1,a);let sc=base;
+  if(need){if(!t.known)sc-=10;else if(t.dir!=need)return;else sc+=Math.min(10,Math.abs(t.v)*3)}
+  sc+=Math.max(-5,Math.min(10,(B(c)/a.b-1)*6));
+  out.push({name,dir,len,i,score:Math.round(Math.max(50,Math.min(96,sc)))})};
+ const sm=x=>(x.h-T(x))+(L(x)-x.l)<=B(x)*.5;
+ /* شمعتا الانعكاس */
+ if(D(p)&&D(c)==-D(p)&&B(p)>=a.b*1.1&&B(c)>=a.b*1.1&&Math.min(B(p),B(c))/Math.max(B(p),B(c))>=.65&&sm(p)&&sm(c))
+  add('شمعتا الانعكاس (Two Reversal)',D(c),2,74,D(p));
+ /* شمعة الانعكاس الأساسية */
+ if(Rg(c)>=a.r*1.2){
+  if(D(c)==-1&&c.o>=p.c&&c.c<=p.c+a.r*.1)add('شمعة الانعكاس الأساسية الهابطة (Key Reversal)',-1,2,72,1);
+  if(D(c)==1&&c.o<=p.c&&c.c>=p.c-a.r*.1)add('شمعة الانعكاس الأساسية الصاعدة (Key Reversal)',1,2,72,-1)}
+ /* خارجية */
+ if(D(p)&&D(c)==-D(p)&&T(c)>=T(p)&&L(c)<=L(p)&&B(c)>B(p)*1.05)add('الشمعة الخارجية (Outside)',D(c),2,72,D(p));
+ /* هارامي */
+ if(D(p)&&B(p)>=a.b*1.1&&T(c)<=T(p)&&L(c)>=L(p)&&B(c)<=B(p)*.6&&(D(c)==-D(p)||D(c)==0))
+  add(D(p)<0?'الهرامي الشرائي (Bullish Harami)':'الهرامي البيعي (Bearish Harami)',-D(p),2,66,D(p));
+ /* الخط الثاقب / السحابة القاتمة */
+ if(D(p)==-1&&D(c)==1&&B(p)>=a.b*.9&&c.o<=p.c&&c.c>mid(p)&&c.c<p.o)add('الخط الثاقب (Piercing Line)',1,2,70,-1);
+ if(D(p)==1&&D(c)==-1&&B(p)>=a.b*.9&&c.o>=p.c&&c.c<mid(p)&&c.c>p.o)add('السحابة القاتمة (Dark Cloud Cover)',-1,2,70,1);
+ /* ملقاط القمم والقيعان */
+ if(D(p)==-1&&D(c)==1&&Math.abs(p.l-c.l)<=a.r*.12)add('ملقاط القيعان (Tweezers Bottom)',1,2,68,-1);
+ if(D(p)==1&&D(c)==-1&&Math.abs(p.h-c.h)<=a.r*.12)add('ملقاط القمم (Tweezers Top)',-1,2,68,1);
+ /* نجمة الصباح / المساء */
+ if(q){
+  if(D(q)==-1&&B(q)>=a.b*.9&&B(p)<=B(q)*.5&&T(p)<=q.c+B(q)*.3&&D(c)==1&&c.c>mid(q)&&B(c)>=a.b*.8)add('نجمة الصباح (Morning Star)',1,3,76,-1);
+  if(D(q)==1&&B(q)>=a.b*.9&&B(p)<=B(q)*.5&&L(p)>=q.c-B(q)*.3&&D(c)==-1&&c.c<mid(q)&&B(c)>=a.b*.8)add('نجمة المساء (Evening Star)',-1,3,76,1)}
+ /* الطرق الثلاث */
+ if(f&&D(f)&&D(c)==D(f)&&B(f)>=a.b&&B(c)>=a.b){
+  const mids=[C[i-3],C[i-2],C[i-1]].every(m=>B(m)<=B(f)*.6&&m.h<=f.h+a.r*.1&&m.l>=f.l-a.r*.1);
+  if(mids&&D(f)==1&&c.c>f.c)add('الطرق الثلاث الصاعدة (Rising Three Methods)',1,5,74,1);
+  if(mids&&D(f)==-1&&c.c<f.c)add('الطرق الثلاث الهابطة (Falling Three Methods)',-1,5,74,-1)}
+ return out;
+}
+function signal(){
+ const n=C.length,i0=$('#ign').checked?n-2:n-1;
+ if(i0<1)return{dir:0,conf:0,pats:[],note:n<2?'يلزم شمعتان على الأقل':'عدد الشموع غير كافٍ'};
+ let pats=detect(C,i0);
+ detect(C,i0-1).forEach(p=>{if(D(C[i0])==p.dir)pats.push({...p,score:Math.round(p.score*.85),prev:true})});
+ const sum=d=>pats.filter(p=>p.dir==d);
+ const best=d=>Math.max(0,...sum(d).map(p=>p.score)),b=best(1),s=best(-1);
+ if(!pats.length)return{dir:0,conf:0,pats,note:'لا يوجد نموذج واضح في آخر الشموع'};
+ const dir=b>=s?1:-1,mn=dir==1?s:b,cnt=sum(dir).length;
+ let conf=Math.max(b,s)+Math.min(6,(cnt-1)*3)-mn*.3*(mn?1:0);
+ conf=Math.round(Math.max(50,Math.min(97,conf)));
+ return{dir:conf>=+$('#minc').value?dir:0,lean:dir,conf,pats,note:conf<+$('#minc').value?'نموذج ضعيف — الأفضل الانتظار':''};
+}
+
+/* ---------- main analyze + render ---------- */
+function analyze(){
+ if(!hasImg)return;
+ let cs=extract();const lim=+$('#lim').value;if(lim>0)cs=cs.slice(-lim);
+ C=cs;SIG=signal();
+ const n=C.length,i0=$('#ign').checked?n-2:n-1;
+ PAT=SIG.pats.map(p=>({...p,from:p.i-p.len+1}));
+ render();drawOv();drawMini();
+ $('#cnt').textContent=n?`(${n} شمعة — ${C.filter(c=>c.k==1).length} صاعدة / ${C.filter(c=>c.k==2).length} هابطة)`:'';
+ const key=n+'|'+SIG.dir+'|'+(n?Math.round(C[n-1].c):0);
+ if(key!=lastKey&&n){lastKey=key;
+  if(SIG.dir){beep(SIG.dir);hist(SIG)}}
+}
+function render(){
+ const s=SIG,e=$('#sig');
+ if(!C.length){e.className='';e.innerHTML='لم تُقرأ شموع<small>حدّد منطقة الشموع أو اضبط اللون وحساسيته</small>';$('#cbar').style.width=0;$('#pats').textContent='لم يتم العثور على شموع في الصورة.';return}
+ e.className=s.dir==1?'buy':s.dir==-1?'sell':'';
+ e.innerHTML=s.dir==1?'الشمعة القادمة: صاعدة ▲ شراء (CALL)':s.dir==-1?'الشمعة القادمة: هابطة ▼ بيع (PUT)':'انتظار — لا إشارة';
+ e.innerHTML+=`<small>${s.dir?'الثقة '+s.conf+'%':(s.note||'')}</small>`;
+ $('#cbar').style.width=(s.conf||0)+'%';
+ $('#pats').innerHTML=s.pats.length?s.pats.map(p=>`<div class="pt"><b class="${p.dir==1?'u':'d'}">${p.dir==1?'▲':'▼'} ${p.name}</b> — ${p.score}%${p.prev?' (سابقة ومؤكدة)':''}</div>`).join(''):(s.note||'');
+}
+function drawOv(){
+ ox.clearRect(0,0,ov.width,ov.height);
+ const hl=new Set();PAT.forEach(p=>{for(let j=p.from;j<=p.i;j++)hl.add(j)});
+ C.forEach((c,i)=>{ox.lineWidth=hl.has(i)?3:1.5;ox.strokeStyle=hl.has(i)?'#f2b84b':c.k==1?'#2fd47f':'#ff5a5f';ox.strokeRect(c.x0-2,c.ay0-2,c.x1-c.x0+4,c.ay1-c.ay0+4)});
+ ox.font='bold 14px Tajawal,sans-serif';
+ PAT.filter(p=>!p.prev).slice(0,3).forEach((p,k)=>{ox.fillStyle='#f2b84b';ox.fillText(p.name.split(' (')[0],8,18+k*18)});
+ ox.setLineDash([6,4]);ox.lineWidth=2;
+ if(roi){ox.strokeStyle='#5ad1ff';ox.strokeRect(roi.x,roi.y,roi.w,roi.h)}
+ if(drag){ox.strokeStyle='#fff';ox.strokeRect(Math.min(drag.x,drag.x2),Math.min(drag.y,drag.y2),Math.abs(drag.x2-drag.x),Math.abs(drag.y2-drag.y))}
+ ox.setLineDash([]);
+}
+function drawMini(){
+ const W=mn.width=mn.clientWidth*2,H=mn.height=mn.clientHeight*2;mx.clearRect(0,0,W,H);
+ if(!C.length)return;
+ const off=Math.max(0,C.length-40),cs=C.slice(-40),hi=Math.max(...cs.map(c=>c.h)),lo=Math.min(...cs.map(c=>c.l)),pad=16,n=cs.length+2,cw=(W-2*pad)/n,Y=v=>H-pad-(v-lo)/(hi-lo||1)*(H-2*pad);
+ const hl=new Set();PAT.forEach(p=>{for(let j=p.from;j<=p.i;j++)hl.add(j)});
+ cs.forEach((c,j)=>{const x=pad+j*cw+cw/2,col=c.k==1?'#2fd47f':'#ff5a5f';
+  mx.strokeStyle=col;mx.fillStyle=col;mx.lineWidth=2;mx.beginPath();mx.moveTo(x,Y(c.h));mx.lineTo(x,Y(c.l));mx.stroke();
+  const y1=Y(T(c)),hh=Math.max(2,Y(L(c))-y1);mx.fillRect(x-cw*.35,y1,cw*.7,hh);
+  if(hl.has(j+off)){mx.strokeStyle='#f2b84b';mx.lineWidth=2;mx.strokeRect(x-cw*.45,Y(c.h)-3,cw*.9,Y(c.l)-Y(c.h)+6)}});
+ if(SIG&&(SIG.dir||SIG.lean)){const d=SIG.dir||SIG.lean,l=cs[cs.length-1],a=avg(C,C.length-1),x=pad+cs.length*cw+cw/2,y0=Y(l.c),y1=Y(l.c+d*a.b*1.3);
+  mx.setLineDash([5,4]);mx.strokeStyle=d==1?'#2fd47f':'#ff5a5f';mx.lineWidth=2;mx.strokeRect(x-cw*.35,Math.min(y0,y1),cw*.7,Math.abs(y1-y0));
+  mx.beginPath();mx.moveTo(x,y0);mx.lineTo(x,y1);mx.stroke();mx.setLineDash([])}
+}
+function hist(s){const h=$('#hist');if(h.className=='hint')h.innerHTML='',h.className='';
+ const t=new Date().toLocaleTimeString('ar-EG');h.insertAdjacentHTML('afterbegin',`<div>${t} — ${s.dir==1?'▲ شراء':'▼ بيع'} ${s.conf}% — ${s.pats[0].name.split(' (')[0]}</div>`);
+ while(h.children.length>20)h.lastChild.remove()}
+function beep(d){if(!$('#snd').checked)return;try{const a=new(window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.frequency.value=d>0?880:440;o.connect(g);g.connect(a.destination);g.gain.setValueAtTime(.2,a.currentTime);o.start();o.stop(a.currentTime+.25);setTimeout(()=>a.close(),400)}catch(e){}}
+addEventListener('resize',()=>drawMini());
+</script>
+</body>
+</html>
